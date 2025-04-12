@@ -104,3 +104,79 @@ if ! check_proxmox_ved; then
         exit 1
     fi
 fi
+
+# Function to convert string to lowercase
+to_lowercase() {
+    echo "$1" | tr '[:upper:]' '[:lower:]'
+}
+
+# Function to validate and sanitize app name
+validate_app_name() {
+    local name="$1"
+    # Replace spaces with hyphens
+    name="${name// /-}"
+    # Remove any characters that aren't alphanumeric, hyphens, or underscores
+    name=$(echo "$name" | tr -cd '[:alnum:]-_')
+    # Remove leading/trailing hyphens or underscores
+    name=$(echo "$name" | sed 's/^[-_]*//;s/[-_]*$//')
+
+    if [ -z "$name" ]; then
+        return 1
+    fi
+    echo "$name"
+}
+
+# Ask for the new app name
+echo -e "${BL}Please enter the name of the new app:${CL}"
+read -r app_name
+if [ -z "$app_name" ]; then
+    echo -e "${RD}Error: App name cannot be empty${CL}"
+    exit 1
+fi
+
+# Validate and sanitize the app name
+app_name=$(validate_app_name "$app_name")
+if [ -z "$app_name" ]; then
+    echo -e "${RD}Error: Invalid app name. Please use only letters, numbers, hyphens, and underscores${CL}"
+    exit 1
+fi
+
+# Convert app name to lowercase for filenames
+app_name_lower=$(to_lowercase "$app_name")
+
+echo -e "${BL}Using sanitized app name: ${GN}$app_name_lower${CL}"
+
+# Check if files already exist
+if [ -f "ct/${app_name_lower}.sh" ] || [ -f "install/${app_name_lower}-install.sh" ] || [ -f "frontend/public/json/${app_name_lower}.json" ]; then
+    echo -e "${RD}Error: One or more destination files already exist. Please choose a different app name.${CL}"
+    exit 1
+fi
+
+# Copy template files
+echo -e "${GN}Creating new app files for ${BL}$app_name_lower${CL}"
+
+# Copy CT script
+if [ -f "docs/ct/AppName.sh" ]; then
+    cp "docs/ct/AppName.sh" "ct/${app_name_lower}.sh"
+    echo -e "${GN}Created ct/${app_name_lower}.sh${CL}"
+else
+    echo -e "${RD}Warning: Template file docs/ct/AppName.sh not found${CL}"
+fi
+
+# Copy install script
+if [ -f "docs/install/AppName-install.sh" ]; then
+    cp "docs/install/AppName-install.sh" "install/${app_name_lower}-install.sh"
+    echo -e "${GN}Created install/${app_name_lower}-install.sh${CL}"
+else
+    echo -e "${RD}Warning: Template file docs/install/AppName-install.sh not found${CL}"
+fi
+
+# Copy JSON file
+if [ -f "docs/json/AppName.json" ]; then
+    cp "docs/json/AppName.json" "frontend/public/json/${app_name_lower}.json"
+    echo -e "${GN}Created frontend/public/json/${app_name_lower}.json${CL}"
+else
+    echo -e "${RD}Warning: Template file docs/json/AppName.json not found${CL}"
+fi
+
+echo -e "${GN}New app files have been created successfully!${CL}"
