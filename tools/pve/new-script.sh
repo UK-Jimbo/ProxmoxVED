@@ -33,6 +33,195 @@ function pve_check() {
     fi
 }
 
+function msg_info() {
+    local msg="$1"
+    echo -e "${YW}[INFO]${CL} ${msg}"
+}
+
+function msg_ok() {
+    local msg="$1"
+    echo -e "${GN}[OK]${CL} ${msg}"
+}
+
+function msg_error() {
+    local msg="$1"
+    echo -e "${RD}[ERROR]${CL} ${msg}"
+}
+
+# Function to get user input via whiptail
+function get_user_input() {
+    # Get author name with git username as default
+    git_username=$(git config --global user.name)
+    author_name=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --inputbox "Enter author name" 8 60 "$git_username" \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    # Get source URL
+    source_url=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --inputbox "Enter source website URL" 8 60 \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    # Get default resource values
+    cpu_cores=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --inputbox "Enter default CPU cores" 8 60 "2" \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    ram_size=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --inputbox "Enter default RAM size in MB" 8 60 "2048" \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    disk_size=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --inputbox "Enter default disk size in GB" 8 60 "8" \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+}
+
+# Function to get app configuration via whiptail
+function get_app_config() {
+    # Get tags
+    tags=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --inputbox "Enter tags (max 2, separated by semicolon, no spaces)\nExample: database or adblock;dhcp" 10 60 \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    # Select OS using radiolist
+    os=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --radiolist "Choose the default OS" 12 60 3 \
+        "debian" "Most Stable & Compatible" ON \
+        "ubuntu" "Regular Release Cycle & Updates" OFF \
+        "alpine" "Extremely Lightweight" OFF \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    # Get OS version based on selection using radiolist
+    case $os in
+    "debian")
+        version=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+            --radiolist "Choose Debian Version" 10 60 2 \
+            "12" "Bookworm (Stable)" ON \
+            "11" "Bullseye (Old Stable)" OFF \
+            --title "$app_name" 3>&1 1>&2 2>&3)
+        ;;
+    "ubuntu")
+        version=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+            --radiolist "Choose Ubuntu Version" 12 60 3 \
+            "24.04" "Noble Numbat (LTS)" ON \
+            "22.04" "Jammy Jellyfish (LTS)" OFF \
+            "24.10" "Oracular Oriole" OFF \
+            --title "$app_name" 3>&1 1>&2 2>&3)
+        ;;
+    "alpine")
+        version=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+            --radiolist "Choose Alpine Version" 10 60 2 \
+            "3.19" "Latest Stable" ON \
+            "3.18" "Previous Stable" OFF \
+            --title "$app_name" 3>&1 1>&2 2>&3)
+        ;;
+    esac
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+
+    # Select container privilege level using radiolist
+    privilege_choice=$(whiptail --backtitle "Proxmox VE Helper Scripts - $app_name" \
+        --radiolist "\nSelect Container Privilege Level" 12 60 2 \
+        "1" "Unprivileged (Recommended for most cases)" ON \
+        "0" "Privileged with Hardware Access" OFF \
+        --title "$app_name" 3>&1 1>&2 2>&3)
+    exitstatus=$?
+    if [ $exitstatus != 0 ]; then
+        echo -e "${RD}User canceled operation${CL}"
+        exit 1
+    fi
+    unprivileged="$privilege_choice"
+}
+
+# Function to update template files
+function update_template_files() {
+    local app_name="$1"
+    local author_name="$2"
+    local source_url="$3"
+    local cpu_cores="$4"
+    local ram_size="$5"
+    local disk_size="$6"
+
+    for file in "ct/${app_name}.sh" "install/${app_name}-install.sh" "frontend/public/json/${app_name}.json"; do
+        if [ -f "$file" ]; then
+            msg_info "Updating $file"
+
+            # Update author name and source URL
+            sed -i "s/Author: \[YourUserName\]/Author: ${author_name}/" "$file"
+            sed -i "s|Source: \[SOURCE_URL\]|Source: ${source_url}|" "$file"
+
+            # Update CT script specific values
+            if [[ "$file" == "ct/${app_name}.sh" ]]; then
+                sed -i "s/APP=\"\[APP_NAME\]\"/APP=\"${app_name}\"/" "$file"
+                sed -i "s/var_tags=\"\[TAGS\]\"/var_tags=\"${tags}\"/" "$file"
+                sed -i "s/var_cpu=\"\[CPU\]\"/var_cpu=\"${cpu_cores}\"/" "$file"
+                sed -i "s/var_ram=\"\[RAM\]\"/var_ram=\"${ram_size}\"/" "$file"
+                sed -i "s/var_disk=\"\[DISK\]\"/var_disk=\"${disk_size}\"/" "$file"
+                sed -i "s/var_os=\"\[OS\]\"/var_os=\"${os}\"/" "$file"
+                sed -i "s/var_version=\"\[VERSION\]\"/var_version=\"${version}\"/" "$file"
+                sed -i "s/var_unprivileged=\"\[UNPRIVILEGED\]\"/var_unprivileged=\"${unprivileged}\"/" "$file"
+            # Update JSON file with collected information
+            elif [[ "$file" == "frontend/public/json/${app_name}.json" ]]; then
+                # Convert unprivileged value to privileged boolean
+                local is_privileged="false"
+                if [ "$unprivileged" = "0" ]; then
+                    is_privileged="true"
+                fi
+
+                # Update JSON values using sed
+                sed -i "s/\"name\": \".*\"/\"name\": \"${app_name}\"/" "$file"
+                sed -i "s/\"slug\": \".*\"/\"slug\": \"${app_name_lower}\"/" "$file"
+                sed -i "s/\"script\": \".*\"/\"script\": \"ct\/${app_name_lower}.sh\"/" "$file"
+                sed -i "s/\"privileged\": .*/\"privileged\": ${is_privileged},/" "$file"
+                sed -i "s|\"website\": \".*\"|\"website\": \"${source_url}\"|" "$file"
+                sed -i "s/\"cpu\": .*/\"cpu\": ${cpu_cores},/" "$file"
+                sed -i "s/\"ram\": .*/\"ram\": ${ram_size},/" "$file"
+                sed -i "s/\"hdd\": .*/\"hdd\": ${disk_size},/" "$file"
+                sed -i "s/\"os\": \".*\"/\"os\": \"${os}\"/" "$file"
+                sed -i "s/\"version\": \".*\"/\"version\": \"${version}\"/" "$file"
+                sed -i "s/\"date_created\": \".*\"/\"date_created\": \"$(date +%Y-%m-%d)\"/" "$file"
+            fi
+        fi
+    done
+}
+
 header_info
 pve_check
 
@@ -178,5 +367,18 @@ if [ -f "docs/json/AppName.json" ]; then
 else
     echo -e "${RD}Warning: Template file docs/json/AppName.json not found${CL}"
 fi
+
+# After copying template files
+msg_info "Getting user input for template values"
+get_user_input
+get_app_config
+
+# Update the template files with user input
+msg_info "Updating template files with provided values"
+update_template_files "$app_name_lower" "$author_name" "$source_url" "$cpu_cores" "$ram_size" "$disk_size"
+
+msg_ok "Template files have been updated with your values"
+msg_info "Some JSON fields need to be entered manually"
+msg_info "Alternatively use the JSON editor at https://community-scripts.github.io/ProxmoxVE/json-editor"
 
 echo -e "${GN}New app files have been created successfully!${CL}"
