@@ -1,0 +1,34 @@
+{
+    "name": "test-app",
+    "slug": "test-app",
+    "categories": [
+        0
+    ],
+    "date_created": "2025-04-13",
+    "type": "ct",
+    "updateable": true,
+    "privileged": false,
+    "interface_port": DEFAULT-PORT,
+    "documentation": null,
+    "website": "hjgjh",
+    "logo": "LINK TO LOGO",
+    "description": "Description of the app",
+    "install_methods": [
+        {
+            "type": "default",
+            "script": "ct/test-app.sh",
+            "resources": {
+                "cpu": 2,
+                "ram": 2048,
+                "hdd": 8,
+                "os": "ubuntu",
+                "version": "24.10"
+            }
+        }
+    ],
+    "default_credentials": {
+        "username": null,
+        "password": null
+    },
+    "notes": []
+}

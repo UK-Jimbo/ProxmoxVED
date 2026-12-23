@@ -48,6 +48,52 @@ function msg_error() {
     echo -e "${RD}[ERROR]${CL} ${msg}"
 }
 
+# Function to validate and sanitize app name
+validate_app_name() {
+    local name="$1"
+    # Replace spaces with hyphens
+    name="${name// /-}"
+    # Remove any characters that aren't alphanumeric, hyphens, or underscores
+    name=$(echo "$name" | tr -cd '[:alnum:]-_')
+    # Remove leading/trailing hyphens or underscores
+    name=$(echo "$name" | sed 's/^[-_]*//;s/[-_]*$//')
+    echo "$name"
+}
+
+# Function to get app name using whiptail with validation
+function get_app_name() {
+    while true; do
+        app_name=$(whiptail --backtitle "Proxmox VE Helper Scripts" \
+            --inputbox "Enter the name of the new app" 10 60 \
+            --title "New App Creation" 3>&1 1>&2 2>&3)
+        exitstatus=$?
+        if [ $exitstatus != 0 ]; then
+            msg_error "User canceled operation"
+            exit 1
+        fi
+
+        # Validate and sanitize the app name
+        app_name=$(validate_app_name "$app_name")
+        app_name_lower=$(echo "$app_name" | tr '[:upper:]' '[:lower:]')
+
+        # Check if name is empty after sanitization
+        if [ -z "$app_name" ]; then
+            whiptail --backtitle "Proxmox VE Helper Scripts" \
+                --msgbox "Error: Invalid app name.\nPlease use only letters, numbers, hyphens, and underscores" 8 60
+            continue
+        fi
+
+        # Check if files already exist
+        if [ -f "ct/${app_name_lower}.sh" ] || [ -f "install/${app_name_lower}-install.sh" ] || [ -f "frontend/public/json/${app_name_lower}.json" ]; then
+            whiptail --backtitle "Proxmox VE Helper Scripts" \
+                --msgbox "Error: Files for '${app_name_lower}' already exist.\nPlease choose a different name." 8 60
+            continue
+        fi
+
+        break
+    done
+}
+
 # Function to get user input via whiptail
 function get_user_input() {
     # Get author name with git username as default
@@ -170,6 +216,33 @@ function get_app_config() {
     unprivileged="$privilege_choice"
 }
 
+# Function to create app files
+function create_app_files() {
+    local app_name="$1"
+    local app_name_lower="$2"
+
+    # Copy CT script
+    if [ -f "docs/ct/AppName.sh" ]; then
+        cp "docs/ct/AppName.sh" "ct/${app_name_lower}.sh"
+    else
+        msg_error "Template file docs/ct/AppName.sh not found"
+    fi
+
+    # Copy install script
+    if [ -f "docs/install/AppName-install.sh" ]; then
+        cp "docs/install/AppName-install.sh" "install/${app_name_lower}-install.sh"
+    else
+        msg_error "Template file docs/install/AppName-install.sh not found"
+    fi
+
+    # Copy JSON file
+    if [ -f "docs/json/AppName.json" ]; then
+        cp "docs/json/AppName.json" "frontend/public/json/${app_name_lower}.json"
+    else
+        msg_error "Template file docs/json/AppName.json not found"
+    fi
+}
+
 # Function to update template files
 function update_template_files() {
     local app_name="$1"
@@ -181,7 +254,7 @@ function update_template_files() {
 
     for file in "ct/${app_name}.sh" "install/${app_name}-install.sh" "frontend/public/json/${app_name}.json"; do
         if [ -f "$file" ]; then
-            msg_info "Updating $file"
+            msg_ok "Updated $file"
 
             # Update author name and source URL
             sed -i "s/Author: \[YourUserName\]/Author: ${author_name}/" "$file"
@@ -227,7 +300,7 @@ pve_check
 
 # Check if git is installed
 if ! command -v git >/dev/null 2>&1; then
-    echo -e "${RD}Error: Git is not installed. Please install git before proceeding.${CL}"
+    msg_error "Git is not installed. Please install git before proceeding."
     exit 1
 fi
 
@@ -294,91 +367,17 @@ if ! check_proxmox_ved; then
     fi
 fi
 
-# Function to convert string to lowercase
-to_lowercase() {
-    echo "$1" | tr '[:upper:]' '[:lower:]'
-}
-
-# Function to validate and sanitize app name
-validate_app_name() {
-    local name="$1"
-    # Replace spaces with hyphens
-    name="${name// /-}"
-    # Remove any characters that aren't alphanumeric, hyphens, or underscores
-    name=$(echo "$name" | tr -cd '[:alnum:]-_')
-    # Remove leading/trailing hyphens or underscores
-    name=$(echo "$name" | sed 's/^[-_]*//;s/[-_]*$//')
-
-    if [ -z "$name" ]; then
-        return 1
-    fi
-    echo "$name"
-}
-
-# Ask for the new app name
-echo -e "${BL}Please enter the name of the new app:${CL}"
-read -r app_name
-if [ -z "$app_name" ]; then
-    echo -e "${RD}Error: App name cannot be empty${CL}"
-    exit 1
-fi
-
-# Validate and sanitize the app name
-app_name=$(validate_app_name "$app_name")
-if [ -z "$app_name" ]; then
-    echo -e "${RD}Error: Invalid app name. Please use only letters, numbers, hyphens, and underscores${CL}"
-    exit 1
-fi
-
-# Convert app name to lowercase for filenames
-app_name_lower=$(to_lowercase "$app_name")
-
-echo -e "${BL}Using sanitized app name: ${GN}$app_name_lower${CL}"
-
-# Check if files already exist
-if [ -f "ct/${app_name_lower}.sh" ] || [ -f "install/${app_name_lower}-install.sh" ] || [ -f "frontend/public/json/${app_name_lower}.json" ]; then
-    echo -e "${RD}Error: One or more destination files already exist. Please choose a different app name.${CL}"
-    exit 1
-fi
-
-# Copy template files
-echo -e "${GN}Creating new app files for ${BL}$app_name_lower${CL}"
-
-# Copy CT script
-if [ -f "docs/ct/AppName.sh" ]; then
-    cp "docs/ct/AppName.sh" "ct/${app_name_lower}.sh"
-    echo -e "${GN}Created ct/${app_name_lower}.sh${CL}"
-else
-    echo -e "${RD}Warning: Template file docs/ct/AppName.sh not found${CL}"
-fi
-
-# Copy install script
-if [ -f "docs/install/AppName-install.sh" ]; then
-    cp "docs/install/AppName-install.sh" "install/${app_name_lower}-install.sh"
-    echo -e "${GN}Created install/${app_name_lower}-install.sh${CL}"
-else
-    echo -e "${RD}Warning: Template file docs/install/AppName-install.sh not found${CL}"
-fi
-
-# Copy JSON file
-if [ -f "docs/json/AppName.json" ]; then
-    cp "docs/json/AppName.json" "frontend/public/json/${app_name_lower}.json"
-    echo -e "${GN}Created frontend/public/json/${app_name_lower}.json${CL}"
-else
-    echo -e "${RD}Warning: Template file docs/json/AppName.json not found${CL}"
-fi
-
-# After copying template files
-msg_info "Getting user input for template values"
+# Get app name and user input first
+get_app_name
 get_user_input
 get_app_config
 
-# Update the template files with user input
-msg_info "Updating template files with provided values"
+# Create app files after getting all input
+create_app_files "$app_name" "$app_name_lower"
+msg_ok "Created app files"
+
+# Update template files
 update_template_files "$app_name_lower" "$author_name" "$source_url" "$cpu_cores" "$ram_size" "$disk_size"
 
-msg_ok "Template files have been updated with your values"
 msg_info "Some JSON fields need to be entered manually"
 msg_info "Alternatively use the JSON editor at https://community-scripts.github.io/ProxmoxVE/json-editor"
-
-echo -e "${GN}New app files have been created successfully!${CL}"

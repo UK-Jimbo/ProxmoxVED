@@ -1,0 +1,34 @@
+{
+    "name": "test3",
+    "slug": "test3",
+    "categories": [
+        0
+    ],
+    "date_created": "2025-04-13",
+    "type": "ct",
+    "updateable": true,
+    "privileged": false,
+    "interface_port": DEFAULT-PORT,
+    "documentation": null,
+    "website": "",
+    "logo": "LINK TO LOGO",
+    "description": "Description of the app",
+    "install_methods": [
+        {
+            "type": "default",
+            "script": "ct/test3.sh",
+            "resources": {
+                "cpu": 2,
+                "ram": 2048,
+                "hdd": 8,
+                "os": "debian",
+                "version": "12"
+            }
+        }
+    ],
+    "default_credentials": {
+        "username": null,
+        "password": null
+    },
+    "notes": []
+}
